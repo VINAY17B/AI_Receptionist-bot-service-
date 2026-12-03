@@ -196,7 +196,7 @@ def reminder_rows() -> list[dict]:
     # TODO: Supabase returns at most 1000 rows; a duplicate claim is rejected by the unique key anyway
     return (
         sb().table("appointment_reminders")
-        .select("appointment_id,kind,for_starts_at,created_at")
+        .select("id,appointment_id,kind,for_starts_at,created_at,status,attempts,error")
         .gt("for_starts_at", datetime.now(timezone.utc).isoformat()).execute().data
     )
 
@@ -222,6 +222,17 @@ def finish_reminder(reminder_id: str, status: str, provider_id: str | None = Non
         "status": status, "provider_message_id": provider_id, "error": error,
         "sent_at": datetime.now(timezone.utc).isoformat() if status == "sent" else None,
     }).eq("id", reminder_id).execute()
+
+
+def retry_reminder(reminder_id: str) -> bool:
+    """Claims a failed reminder for its one retry. False if it was already retried or claimed."""
+    r = (
+        sb().table("appointment_reminders")
+        .update({"status": "pending", "attempts": 2, "error": None})
+        .eq("id", reminder_id).eq("status", "failed").lt("attempts", 2)
+        .execute()
+    )
+    return bool(r.data)
 
 
 def expire_stale_reminders() -> None:
