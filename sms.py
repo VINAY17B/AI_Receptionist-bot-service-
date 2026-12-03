@@ -41,6 +41,12 @@ def build_text(kind: str, clinic: str, doctor: str, when: str, clinic_phone: str
     return f"Reminder: appt at {clinic} with {doctor}, {when}. To change or cancel, {call}."
 
 
+def build_doctor_text(patient: str, doctor: str, when: str, procedure: str | None) -> str:
+    # Sent to the doctor's (or clinic's) alert number. Keep it short and ASCII.
+    why = f" ({procedure[:40]})" if procedure else ""
+    return f"Reminder: {patient}{why} with {doctor}, {when}."
+
+
 async def send_sms(to: str, body: str) -> tuple[bool, str]:
     """Returns (ok, Twilio message sid or error text)."""
     if DRY_RUN:

@@ -14,6 +14,7 @@ POLL_SECONDS = 30
 SEND_FROM_HOUR, SEND_UNTIL_HOUR = 8, 21  # TODO: confirm quiet hours with the first clinics
 # TODO: patients.consent_at is empty for everyone; decide (with legal advice) whether to require it before sending
 # TODO: a failed send is not retried (the unique key blocks it); decide on a retry policy
+# TODO: decide whether the doctor should also get a new-booking alert or a daily digest
 
 _dry_logged: set = set()
 
@@ -46,6 +47,30 @@ async def _process(a: dict, kind: str, starts: datetime, tz: ZoneInfo, skip: boo
         db.finish_reminder, rid, "sent" if ok else "failed", ref if ok else None, None if ok else ref)
 
 
+async def _process_doctor(a: dict, kind: str, starts: datetime, tz: ZoneInfo) -> None:
+    """Reminder to the doctor's alert number, or the clinic's if the doctor has none."""
+    doc, clinic = a.get("doctors") or {}, a.get("clinics") or {}
+    to = sms.to_e164(doc.get("notify_phone") or clinic.get("notify_phone") or "")
+    if not to:
+        return  # nothing claimed, so adding a number later still sends
+    dkind = f"doctor_{kind}"
+    if sms.DRY_RUN:
+        key = (a["id"], dkind, starts)
+        if key not in _dry_logged:
+            _dry_logged.add(key)
+            log.info("[dry-run] would send %s for appointment %s to %s", dkind, a["id"], to)
+        return
+    rid = await asyncio.to_thread(db.claim_reminder, a["clinic_id"], a["id"], dkind, a["starts_at"])
+    if not rid:
+        return
+    body = sms.build_doctor_text(
+        (a.get("patients") or {}).get("full_name") or "A patient",
+        doc.get("name") or "the doctor", sms.when_text(starts, tz), a.get("procedure"))
+    ok, ref = await sms.send_sms(to, body)
+    await asyncio.to_thread(
+        db.finish_reminder, rid, "sent" if ok else "failed", ref if ok else None, None if ok else ref)
+
+
 async def tick() -> None:
     now = datetime.now(timezone.utc)
     await asyncio.to_thread(db.expire_stale_reminders)
@@ -73,6 +98,22 @@ async def tick() -> None:
                 if not skip and not _in_hours(now, tz):
                     continue  # wait for morning
             await _process(a, kind, starts, tz, skip)
+
+        # Doctor alerts: sent in the same windows, but never as two messages close together
+        for kind, window, floor in (("reminder_24h", timedelta(hours=24), timedelta(hours=2)),
+                                    ("reminder_2h", timedelta(hours=2), timedelta(minutes=15))):
+            if (a["id"], f"doctor_{kind}", starts) in seen:
+                continue
+            if not (floor < lead <= window) or not _in_hours(now, tz):
+                continue
+            if kind == "reminder_2h":
+                early = seen.get((a["id"], "doctor_reminder_24h", starts))
+                if early and datetime.fromisoformat(early["created_at"]) > starts - timedelta(hours=6):
+                    continue  # late booking: the 24h alert went out recently, so skip this one
+            try:
+                await _process_doctor(a, kind, starts, tz)
+            except Exception:  # a doctor-SMS problem must never block patient reminders
+                log.exception("doctor reminder failed for %s", a["id"])
 
 
 async def run() -> None:
