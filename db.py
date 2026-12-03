@@ -184,7 +184,7 @@ def upcoming_for_sms(horizon_days: int = 60) -> list[dict]:
     now = datetime.now(timezone.utc)
     return (
         sb().table("appointments")
-        .select("id,clinic_id,starts_at,procedure,patients(full_name,phone),doctors(name,notify_phone),clinics(name,phone,timezone,notify_phone)")
+        .select("id,clinic_id,starts_at,procedure,patients(full_name,phone,consent_at),doctors(name,notify_phone),clinics(name,phone,timezone,notify_phone)")
         .in_("status", ["booked", "confirmed"])
         .gt("starts_at", now.isoformat())
         .lt("starts_at", (now + timedelta(days=horizon_days)).isoformat())

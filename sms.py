@@ -12,9 +12,9 @@ log = logging.getLogger("sms")
 DRY_RUN = os.environ.get("DEV_DRY_RUN") == "1"
 SID = os.environ.get("DEV_TWILIO_ACCOUNT_SID", "")
 TOKEN = os.environ.get("DEV_TWILIO_AUTH_TOKEN", "")
-FROM = os.environ.get("DEV_TWILIO_FROM", "")  # your Twilio number in E.164
+# A Twilio number in E.164, or an alphanumeric sender like RCLINIC (one-way only; Indian carriers show a random short code)
+FROM = os.environ.get("DEV_TWILIO_FROM", "")
 MESSAGING_SERVICE = os.environ.get("DEV_TWILIO_MESSAGING_SERVICE_SID", "")  # optional, instead of FROM
-TRIAL_TEMPLATE = os.environ.get("DEV_TWILIO_TRIAL_TEMPLATE", "")  # trial accounts only allow Twilio's predefined templates, e.g. sms_appointment_reminders
 
 def to_e164(phone: str) -> str | None:
     """Accepts +91..., 91..., 0..., or a bare 10-digit Indian mobile number."""
@@ -52,8 +52,6 @@ async def send_sms(to: str, body: str) -> tuple[bool, str]:
     if DRY_RUN:
         log.info("[dry-run] SMS to %s: %s", to, body)
         return True, "dry-run"
-    if TRIAL_TEMPLATE:
-        body = TRIAL_TEMPLATE  # TODO: remove once the account is upgraded; Twilio sends its fixed sample text, not our own
     if not (SID and TOKEN and (FROM or MESSAGING_SERVICE)):
         return False, "Twilio is not configured"
     data = {"To": to, "Body": body}

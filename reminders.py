@@ -12,7 +12,8 @@ log = logging.getLogger("reminders")
 
 POLL_SECONDS = 30
 SEND_FROM_HOUR, SEND_UNTIL_HOUR = 8, 21  # TODO: confirm quiet hours with the first clinics
-# TODO: patients.consent_at is empty for everyone; decide (with legal advice) whether to require it before sending
+# Patient SMS need patients.consent_at (recorded by staff in the dashboard). Doctor alerts do not.
+# TODO: confirm the consent wording and record-keeping with legal advice before launch
 # TODO: a failed send is not retried (the unique key blocks it); decide on a retry policy
 # TODO: decide whether the doctor should also get a new-booking alert or a daily digest
 
@@ -25,6 +26,8 @@ def _in_hours(now: datetime, tz: ZoneInfo) -> bool:
 
 async def _process(a: dict, kind: str, starts: datetime, tz: ZoneInfo, skip: bool) -> None:
     key = (a["id"], kind, starts)
+    if not skip and not (a.get("patients") or {}).get("consent_at"):
+        return  # no SMS consent recorded yet; nothing claimed, so it still sends once staff record consent
     if sms.DRY_RUN:  # write nothing, so going live later still sends these
         if key not in _dry_logged:
             _dry_logged.add(key)
@@ -79,7 +82,13 @@ async def tick() -> None:
         (r["appointment_id"], r["kind"], datetime.fromisoformat(r["for_starts_at"])): r
         for r in await asyncio.to_thread(db.reminder_rows)
     }
+    access: dict[str, bool] = {}
     for a in appts:
+        cid = a["clinic_id"]
+        if cid not in access:  # one check per clinic per tick
+            access[cid] = await asyncio.to_thread(db.clinic_has_access, cid)
+        if not access[cid]:
+            continue  # trial ended or subscription lapsed: no SMS (nothing claimed, so they resume on renewal)
         starts = datetime.fromisoformat(a["starts_at"])
         tz = ZoneInfo((a.get("clinics") or {}).get("timezone") or "Asia/Kolkata")
         lead = starts - now
