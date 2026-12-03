@@ -89,6 +89,9 @@ def t_check_slots(ctx, a):
 
 
 def t_book_appointment(ctx, a):
+    procedure = (a.get("procedure") or "").strip()[:200]
+    if not procedure:
+        return "Ask the caller the reason for the visit, then book again with it as procedure."
     d = _pick_doctor(db.active_doctors(CLINIC_ID), a.get("doctor_name"))
     if isinstance(d, str):
         return d
@@ -100,7 +103,7 @@ def t_book_appointment(ctx, a):
         CLINIC_ID, a["patient_name"], ctx["phone"])
     db.link_patient(ctx["conv_id"], patient["id"])
     try:
-        db.insert_appointment(CLINIC_ID, patient["id"], d["id"], a.get("procedure"),
+        db.insert_appointment(CLINIC_ID, patient["id"], d["id"], procedure,
                               start, start + timedelta(minutes=d["slot_minutes"]), source="call")
     except db.SlotTaken:
         return "Sorry, that slot was just taken. Use check_slots and offer another time."
