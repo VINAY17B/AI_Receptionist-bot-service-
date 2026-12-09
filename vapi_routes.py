@@ -83,9 +83,8 @@ def t_check_slots(ctx, a):
     lines = []
     for d in doctors:
         slots = _free_slots(ctx["clinic"], d, day)
-        times = ", ".join(f"{s:%I:%M %p}".lstrip("0") for s in slots[:6]) or "no free slots"
-        if len(slots) > 6:  # list is cut short for speech; say so, or the assistant treats it as the whole day
-            times += f", and {len(slots) - 6} more until {slots[-1]:%I:%M %p}".replace(" 0", " ") + " (ask the caller's preferred time)"
+        # all of them: the assistant must be able to say whether the exact time asked for is free
+        times = ", ".join(f"{s:%I:%M %p}".lstrip("0") for s in slots) or "no free slots"
         lines.append(f"{d['name']}: {times}")
     c = ctx["clinic"]
     return f"Clinic hours {c['open_time'][:5]} to {c['close_time'][:5]}. Free slots on {day:%A %d %B}: " + "; ".join(lines)
