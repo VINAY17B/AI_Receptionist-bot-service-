@@ -165,6 +165,7 @@ def run_tools(msg: dict) -> list[dict]:
     for tc in msg.get("toolCallList", []):
         fn = tc.get("function") or {}
         name = tc.get("name") or fn.get("name")
+        name = re.sub(r"_(dev|main)$", "", name or "")  # Vapi tool names carry an env suffix
         args = tc.get("arguments") or fn.get("arguments") or {}
         if isinstance(args, str):
             args = json.loads(args or "{}")
