@@ -158,6 +158,16 @@ def _conversation(phone: str) -> str:
     return db.get_or_create_conversation(CLINIC_ID, phone.lstrip("+"), None, channel="call")["id"]
 
 
+NO_PHONE_NEEDED = {"get_clinic_info", "check_slots"}
+
+
+def _hidden_number(clinic: dict) -> str:
+    call = f" or phone the clinic on {clinic['phone']}" if clinic.get("phone") else " or phone the clinic directly"
+    return ("NOT done: the caller's number is hidden, so this cannot be done on this call. "
+            "Do not say it is booked, cancelled or that staff will call back, and do not ask for their number. "
+            f"Tell the caller to call again from a number that is not hidden{call}.")
+
+
 def run_tools(msg: dict) -> list[dict]:
     if not db.clinic_has_access(CLINIC_ID):
         # TODO: Vapi still answers the call and bills minutes; later, detach the number from lapsed clinics
@@ -174,11 +184,11 @@ def run_tools(msg: dict) -> list[dict]:
         if isinstance(args, str):
             args = json.loads(args or "{}")
         try:
-            if not phone and name != "get_clinic_info":
-                out = "The caller's number is hidden. Ask for their phone number."  # TODO: pass it into the tools
+            ctx = ctx or {"phone": phone, "clinic": db.get_clinic(CLINIC_ID),
+                          "conv_id": _conversation(phone) if phone else None}
+            if not phone and name not in NO_PHONE_NEEDED:
+                out = _hidden_number(ctx["clinic"])  # TODO: let the caller say their number and pass it in
             else:
-                ctx = ctx or {"phone": phone, "clinic": db.get_clinic(CLINIC_ID),
-                              "conv_id": _conversation(phone) if phone else None}
                 out = TOOLS[name](ctx, args)
         except Exception:
             log.exception("tool %s failed", name)
