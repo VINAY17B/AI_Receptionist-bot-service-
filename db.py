@@ -1,9 +1,10 @@
 import logging
-import os
 from datetime import datetime, timedelta, timezone
 
 from postgrest.exceptions import APIError
 from supabase import Client, create_client
+
+from config import env_required
 
 _sb: Client | None = None
 
@@ -11,7 +12,7 @@ _sb: Client | None = None
 def sb() -> Client:
     global _sb
     if _sb is None:
-        _sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+        _sb = create_client(env_required("SUPABASE_URL"), env_required("SUPABASE_SERVICE_ROLE_KEY"))
     return _sb
 
 
@@ -184,7 +185,7 @@ def upcoming_for_sms(horizon_days: int = 60) -> list[dict]:
     now = datetime.now(timezone.utc)
     return (
         sb().table("appointments")
-        .select("id,clinic_id,starts_at,patients(full_name,phone),doctors(name),clinics(name,phone,timezone)")
+        .select("id,clinic_id,starts_at,procedure,patients(full_name,phone,consent_at),doctors(name,notify_phone),clinics(name,phone,timezone,notify_phone)")
         .in_("status", ["booked", "confirmed"])
         .gt("starts_at", now.isoformat())
         .lt("starts_at", (now + timedelta(days=horizon_days)).isoformat())
@@ -196,7 +197,7 @@ def reminder_rows() -> list[dict]:
     # TODO: Supabase returns at most 1000 rows; a duplicate claim is rejected by the unique key anyway
     return (
         sb().table("appointment_reminders")
-        .select("appointment_id,kind,for_starts_at,created_at")
+        .select("id,appointment_id,kind,for_starts_at,created_at,status,attempts,error")
         .gt("for_starts_at", datetime.now(timezone.utc).isoformat()).execute().data
     )
 
@@ -222,6 +223,17 @@ def finish_reminder(reminder_id: str, status: str, provider_id: str | None = Non
         "status": status, "provider_message_id": provider_id, "error": error,
         "sent_at": datetime.now(timezone.utc).isoformat() if status == "sent" else None,
     }).eq("id", reminder_id).execute()
+
+
+def retry_reminder(reminder_id: str) -> bool:
+    """Claims a failed reminder for its one retry. False if it was already retried or claimed."""
+    r = (
+        sb().table("appointment_reminders")
+        .update({"status": "pending", "attempts": 2, "error": None})
+        .eq("id", reminder_id).eq("status", "failed").lt("attempts", 2)
+        .execute()
+    )
+    return bool(r.data)
 
 
 def expire_stale_reminders() -> None:

@@ -1,20 +1,21 @@
 """Twilio SMS. International route to India: random sender, patients cannot reply."""
 import logging
-import os
 import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import httpx
 
+from config import env
+
 log = logging.getLogger("sms")
 
-DRY_RUN = os.environ.get("DRY_RUN") == "1"
-SID = os.environ.get("TWILIO_ACCOUNT_SID", "")
-TOKEN = os.environ.get("TWILIO_AUTH_TOKEN", "")
-FROM = os.environ.get("TWILIO_FROM", "")  # your Twilio number in E.164
-MESSAGING_SERVICE = os.environ.get("TWILIO_MESSAGING_SERVICE_SID", "")  # optional, instead of FROM
-TRIAL_TEMPLATE = os.environ.get("TWILIO_TRIAL_TEMPLATE", "")  # trial accounts only allow Twilio's predefined templates, e.g. sms_appointment_reminders
+DRY_RUN = env("DRY_RUN") == "1"
+SID = env("TWILIO_ACCOUNT_SID", "")
+TOKEN = env("TWILIO_AUTH_TOKEN", "")
+# A Twilio number in E.164, or an alphanumeric sender like RCLINIC (one-way only; Indian carriers show a random short code)
+FROM = env("TWILIO_FROM", "")
+MESSAGING_SERVICE = env("TWILIO_MESSAGING_SERVICE_SID", "")  # optional, instead of FROM
 
 def to_e164(phone: str) -> str | None:
     """Accepts +91..., 91..., 0..., or a bare 10-digit Indian mobile number."""
@@ -41,13 +42,17 @@ def build_text(kind: str, clinic: str, doctor: str, when: str, clinic_phone: str
     return f"Reminder: appt at {clinic} with {doctor}, {when}. To change or cancel, {call}."
 
 
+def build_doctor_text(patient: str, doctor: str, when: str, procedure: str | None) -> str:
+    # Sent to the doctor's (or clinic's) alert number. Keep it short and ASCII.
+    why = f" ({procedure[:40]})" if procedure else ""
+    return f"Reminder: {patient}{why} with {doctor}, {when}."
+
+
 async def send_sms(to: str, body: str) -> tuple[bool, str]:
     """Returns (ok, Twilio message sid or error text)."""
     if DRY_RUN:
         log.info("[dry-run] SMS to %s: %s", to, body)
         return True, "dry-run"
-    if TRIAL_TEMPLATE:
-        body = TRIAL_TEMPLATE  # TODO: remove once the account is upgraded; Twilio sends its fixed sample text, not our own
     if not (SID and TOKEN and (FROM or MESSAGING_SERVICE)):
         return False, "Twilio is not configured"
     data = {"To": to, "Body": body}

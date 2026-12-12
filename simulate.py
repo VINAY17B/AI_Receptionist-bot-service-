@@ -2,7 +2,6 @@
 import hashlib
 import hmac
 import json
-import os
 import sys
 import time
 import uuid
@@ -11,9 +10,10 @@ import httpx
 from dotenv import load_dotenv
 
 load_dotenv()
-BOT = os.environ.get("BOT_URL", "http://127.0.0.1:8000")
-SECRET = os.environ["WHATSAPP_APP_SECRET"]
-PNID = os.environ["WHATSAPP_PHONE_NUMBER_ID"]
+from config import env, env_required  # noqa: E402
+BOT = env("BOT_URL", "http://127.0.0.1:8000")
+SECRET = env_required("WHATSAPP_APP_SECRET")
+PNID = env_required("WHATSAPP_PHONE_NUMBER_ID")
 
 sender = sys.argv[1]
 text = " ".join(sys.argv[2:])

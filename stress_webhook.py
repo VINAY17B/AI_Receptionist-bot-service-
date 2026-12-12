@@ -13,7 +13,6 @@ All dummy phones start with +9190000 so they are easy to clean up afterwards.
 import hashlib
 import hmac
 import json
-import os
 import time
 import urllib.error
 import urllib.request
@@ -26,11 +25,13 @@ try:
 except ImportError:
     pass  # fall back to real environment variables
 
-BOT_URL = os.getenv("BOT_URL", "http://127.0.0.1:8000").rstrip("/")
+from config import env  # noqa: E402
+
+BOT_URL = env("BOT_URL", "http://127.0.0.1:8000").rstrip("/")
 # TODO: confirm the real webhook route in main.py (assumed /webhook)
-WEBHOOK_PATH = os.getenv("WEBHOOK_PATH", "/webhook")
-SECRET = os.getenv("WHATSAPP_APP_SECRET", "")
-PNID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
+WEBHOOK_PATH = env("WEBHOOK_PATH", "/webhook")
+SECRET = env("WHATSAPP_APP_SECRET", "")
+PNID = env("WHATSAPP_PHONE_NUMBER_ID", "")
 
 results = []  # (group, name, expectation, status, ms, verdict)
 

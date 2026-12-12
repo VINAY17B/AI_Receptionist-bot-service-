@@ -81,7 +81,7 @@ TOOLS = [
                 "procedure": {"type": "string", "description": "Reason for the visit"},
                 "patient_name": {"type": "string", "description": "Full name; required only for a new patient"},
             },
-            "required": ["doctor_id", "date", "time"],
+            "required": ["doctor_id", "date", "time", "procedure"],
         },
     },
     {
@@ -201,6 +201,9 @@ def t_book(args: dict, ctx: dict) -> dict:
     hhmm = args.get("time", "")
     if not re.fullmatch(r"\d{2}:\d{2}", hhmm):
         raise ToolError("Invalid time, use HH:MM.")
+    procedure = (args.get("procedure") or "").strip()[:200]
+    if not procedure:
+        raise ToolError("Ask the patient the reason for the visit before booking.")
     doctors = {d["id"]: d for d in db.active_doctors(ctx["clinic_id"])}
     doc = doctors.get(args.get("doctor_id"))
     if not doc:
@@ -221,7 +224,7 @@ def t_book(args: dict, ctx: dict) -> dict:
 
     try:
         appt = db.insert_appointment(
-            ctx["clinic_id"], patient["id"], doc["id"], args.get("procedure"),
+            ctx["clinic_id"], patient["id"], doc["id"], procedure,
             start, start + timedelta(minutes=doc["slot_minutes"]),
         )
     except db.SlotTaken:

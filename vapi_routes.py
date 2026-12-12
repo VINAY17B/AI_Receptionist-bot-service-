@@ -4,22 +4,22 @@ import asyncio
 import hmac
 import json
 import logging
-import os
 import re
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Header, HTTPException, Request
 
+from config import env, env_required
 import db
 
 log = logging.getLogger("vapi")
 router = APIRouter()
 
 IST = ZoneInfo("Asia/Kolkata")
-SECRET = os.environ["VAPI_SERVER_SECRET"]
-CLINIC_ID = os.environ["VAPI_CLINIC_ID"]  # TODO: map Vapi phone number -> clinic once there is more than one clinic
-TEST_PHONE = os.environ.get("VAPI_TEST_PHONE")  # web calls have no caller number; e.g. +919876543210
+SECRET = env_required("VAPI_SERVER_SECRET")
+CLINIC_ID = env_required("VAPI_CLINIC_ID")  # TODO: map Vapi phone number -> clinic once there is more than one clinic
+TEST_PHONE = env("VAPI_TEST_PHONE")  # web calls have no caller number; e.g. +919876543210
 
 
 def _say(dt: datetime) -> str:
@@ -30,7 +30,7 @@ def _say(dt: datetime) -> str:
 def _pick_doctor(doctors: list[dict], name: str | None):
     """Returns a doctor dict, or a string for the assistant to say."""
     if name:
-        n = re.sub(r"^dr\.?\s+", "", name.strip().lower())
+        n = re.sub(r"^(dr\.?|doctor)\s+", "", name.strip().lower())
         hits = [d for d in doctors if n in d["name"].lower()]
         if len(hits) == 1:
             return hits[0]
@@ -75,6 +75,7 @@ def t_get_clinic_info(ctx, a):
 def t_check_slots(ctx, a):
     day = date.fromisoformat(a["date"])
     doctors = db.active_doctors(CLINIC_ID)
+    single = len(doctors) == 1
     if a.get("doctor_name"):
         d = _pick_doctor(doctors, a["doctor_name"])
         if isinstance(d, str):
@@ -82,13 +83,19 @@ def t_check_slots(ctx, a):
         doctors = [d]
     lines = []
     for d in doctors:
-        slots = _free_slots(ctx["clinic"], d, day)[:6]
+        slots = _free_slots(ctx["clinic"], d, day)
+        # all of them: the assistant must be able to say whether the exact time asked for is free
         times = ", ".join(f"{s:%I:%M %p}".lstrip("0") for s in slots) or "no free slots"
         lines.append(f"{d['name']}: {times}")
-    return f"Free slots on {day:%A %d %B}: " + "; ".join(lines)
+    c = ctx["clinic"]
+    only = " This clinic has only this one doctor; do not ask which doctor." if single else ""
+    return f"Clinic hours {c['open_time'][:5]} to {c['close_time'][:5]}. Free slots on {day:%A %d %B}: " + "; ".join(lines) + only
 
 
 def t_book_appointment(ctx, a):
+    procedure = (a.get("procedure") or "").strip()[:200]
+    if not procedure:
+        return "Ask the caller the reason for the visit, then book again with it as procedure."
     d = _pick_doctor(db.active_doctors(CLINIC_ID), a.get("doctor_name"))
     if isinstance(d, str):
         return d
@@ -100,7 +107,7 @@ def t_book_appointment(ctx, a):
         CLINIC_ID, a["patient_name"], ctx["phone"])
     db.link_patient(ctx["conv_id"], patient["id"])
     try:
-        db.insert_appointment(CLINIC_ID, patient["id"], d["id"], a.get("procedure"),
+        db.insert_appointment(CLINIC_ID, patient["id"], d["id"], procedure,
                               start, start + timedelta(minutes=d["slot_minutes"]), source="call")
     except db.SlotTaken:
         return "Sorry, that slot was just taken. Use check_slots and offer another time."
@@ -162,6 +169,7 @@ def run_tools(msg: dict) -> list[dict]:
     for tc in msg.get("toolCallList", []):
         fn = tc.get("function") or {}
         name = tc.get("name") or fn.get("name")
+        name = re.sub(r"[_-](dev|main)$", "", name or "")  # Vapi tool names carry an env suffix
         args = tc.get("arguments") or fn.get("arguments") or {}
         if isinstance(args, str):
             args = json.loads(args or "{}")
