@@ -74,6 +74,9 @@ def t_get_clinic_info(ctx, a):
 
 def t_check_slots(ctx, a):
     day = date.fromisoformat(a["date"])
+    today = datetime.now(IST).date()
+    if day < today:  # the model can get the year or today's date wrong
+        return f"{day:%d %B %Y} is in the past. Today is {today:%A %d %B %Y}. Check slots again with the date the caller meant."
     doctors = db.active_doctors(CLINIC_ID)
     single = len(doctors) == 1
     if a.get("doctor_name"):
