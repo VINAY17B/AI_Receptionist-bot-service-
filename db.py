@@ -1,9 +1,10 @@
 import logging
-import os
 from datetime import datetime, timedelta, timezone
 
 from postgrest.exceptions import APIError
 from supabase import Client, create_client
+
+from config import env_required
 
 _sb: Client | None = None
 
@@ -11,7 +12,7 @@ _sb: Client | None = None
 def sb() -> Client:
     global _sb
     if _sb is None:
-        _sb = create_client(os.environ["DEV_SUPABASE_URL"], os.environ["DEV_SUPABASE_SERVICE_ROLE_KEY"])
+        _sb = create_client(env_required("SUPABASE_URL"), env_required("SUPABASE_SERVICE_ROLE_KEY"))
     return _sb
 
 

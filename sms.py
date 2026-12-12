@@ -1,20 +1,21 @@
 """Twilio SMS. International route to India: random sender, patients cannot reply."""
 import logging
-import os
 import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import httpx
 
+from config import env
+
 log = logging.getLogger("sms")
 
-DRY_RUN = os.environ.get("DEV_DRY_RUN") == "1"
-SID = os.environ.get("DEV_TWILIO_ACCOUNT_SID", "")
-TOKEN = os.environ.get("DEV_TWILIO_AUTH_TOKEN", "")
+DRY_RUN = env("DRY_RUN") == "1"
+SID = env("TWILIO_ACCOUNT_SID", "")
+TOKEN = env("TWILIO_AUTH_TOKEN", "")
 # A Twilio number in E.164, or an alphanumeric sender like RCLINIC (one-way only; Indian carriers show a random short code)
-FROM = os.environ.get("DEV_TWILIO_FROM", "")
-MESSAGING_SERVICE = os.environ.get("DEV_TWILIO_MESSAGING_SERVICE_SID", "")  # optional, instead of FROM
+FROM = env("TWILIO_FROM", "")
+MESSAGING_SERVICE = env("TWILIO_MESSAGING_SERVICE_SID", "")  # optional, instead of FROM
 
 def to_e164(phone: str) -> str | None:
     """Accepts +91..., 91..., 0..., or a bare 10-digit Indian mobile number."""

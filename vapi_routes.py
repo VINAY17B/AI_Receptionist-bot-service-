@@ -4,22 +4,22 @@ import asyncio
 import hmac
 import json
 import logging
-import os
 import re
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Header, HTTPException, Request
 
+from config import env, env_required
 import db
 
 log = logging.getLogger("vapi")
 router = APIRouter()
 
 IST = ZoneInfo("Asia/Kolkata")
-SECRET = os.environ["DEV_VAPI_SERVER_SECRET"]
-CLINIC_ID = os.environ["DEV_VAPI_CLINIC_ID"]  # TODO: map Vapi phone number -> clinic once there is more than one clinic
-TEST_PHONE = os.environ.get("DEV_VAPI_TEST_PHONE")  # web calls have no caller number; e.g. +919876543210
+SECRET = env_required("VAPI_SERVER_SECRET")
+CLINIC_ID = env_required("VAPI_CLINIC_ID")  # TODO: map Vapi phone number -> clinic once there is more than one clinic
+TEST_PHONE = env("VAPI_TEST_PHONE")  # web calls have no caller number; e.g. +919876543210
 
 
 def _say(dt: datetime) -> str:
@@ -169,7 +169,7 @@ def run_tools(msg: dict) -> list[dict]:
     for tc in msg.get("toolCallList", []):
         fn = tc.get("function") or {}
         name = tc.get("name") or fn.get("name")
-        name = re.sub(r"_(dev|main)$", "", name or "")  # Vapi tool names carry an env suffix
+        name = re.sub(r"[_-](dev|main)$", "", name or "")  # Vapi tool names carry an env suffix
         args = tc.get("arguments") or fn.get("arguments") or {}
         if isinstance(args, str):
             args = json.loads(args or "{}")
