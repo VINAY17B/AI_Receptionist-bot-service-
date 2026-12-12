@@ -52,6 +52,8 @@ app = FastAPI(lifespan=lifespan)
 if env("VAPI_SERVER_SECRET"):
     from vapi_routes import router as vapi_router  # noqa: E402
     app.include_router(vapi_router)
+    from edesy_routes import router as edesy_router  # noqa: E402
+    app.include_router(edesy_router)
 
 
 @app.get("/health")
