@@ -75,6 +75,7 @@ def t_get_clinic_info(ctx, a):
 def t_check_slots(ctx, a):
     day = date.fromisoformat(a["date"])
     doctors = db.active_doctors(CLINIC_ID)
+    single = len(doctors) == 1
     if a.get("doctor_name"):
         d = _pick_doctor(doctors, a["doctor_name"])
         if isinstance(d, str):
@@ -87,7 +88,8 @@ def t_check_slots(ctx, a):
         times = ", ".join(f"{s:%I:%M %p}".lstrip("0") for s in slots) or "no free slots"
         lines.append(f"{d['name']}: {times}")
     c = ctx["clinic"]
-    return f"Clinic hours {c['open_time'][:5]} to {c['close_time'][:5]}. Free slots on {day:%A %d %B}: " + "; ".join(lines)
+    only = " This clinic has only this one doctor; do not ask which doctor." if single else ""
+    return f"Clinic hours {c['open_time'][:5]} to {c['close_time'][:5]}. Free slots on {day:%A %d %B}: " + "; ".join(lines) + only
 
 
 def t_book_appointment(ctx, a):
