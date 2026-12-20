@@ -20,6 +20,7 @@ IST = ZoneInfo("Asia/Kolkata")
 SECRET = env_required("VAPI_SERVER_SECRET")
 CLINIC_ID = env_required("VAPI_CLINIC_ID")  # TODO: map Vapi phone number -> clinic once there is more than one clinic
 TEST_PHONE = env("VAPI_TEST_PHONE")  # web calls have no caller number; e.g. +919876543210
+_recent_checks: dict[tuple[str, date], datetime] = {}  # Gemini Live can call check_slots in a loop
 
 
 def _say(dt: datetime) -> str:
@@ -77,6 +78,11 @@ def t_check_slots(ctx, a):
     today = datetime.now(IST).date()
     if day < today:  # the model can get the year or today's date wrong
         return f"{day:%d %B %Y} is in the past. Today is {today:%A %d %B %Y}. Check slots again with the date the caller meant."
+    now = datetime.now(IST)
+    last = _recent_checks.get((ctx["phone"], day))
+    _recent_checks[(ctx["phone"], day)] = now
+    if last and now - last < timedelta(seconds=60):
+        return "You already have the free slots for this date. Do not call check_slots again; answer the caller now."
     doctors = db.active_doctors(CLINIC_ID)
     single = len(doctors) == 1
     if a.get("doctor_name"):
