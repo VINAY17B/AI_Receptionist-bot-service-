@@ -92,7 +92,11 @@ def t_check_slots(ctx, a):
         lines.append(f"{d['name']}: {times}")
     c = ctx["clinic"]
     only = " This clinic has only this one doctor; do not ask which doctor." if single else ""
-    return f"Clinic hours {c['open_time'][:5]} to {c['close_time'][:5]}. Free slots on {day:%A %d %B}: " + "; ".join(lines) + only
+    # names are the hardest thing to hear on a phone line; a returning caller only has to say yes
+    p = db.find_patient(CLINIC_ID, ctx["phone"])
+    known = (f" This number belongs to a patient on file named {p['full_name']}: instead of asking their name,"
+             f" ask \"Am I speaking with {p['full_name']}?\"") if p else ""
+    return f"Clinic hours {c['open_time'][:5]} to {c['close_time'][:5]}. Free slots on {day:%A %d %B}: " + "; ".join(lines) + only + known
 
 
 def t_book_appointment(ctx, a):
